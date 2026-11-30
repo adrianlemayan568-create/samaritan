@@ -487,6 +487,14 @@ class Repository:
         if type(evidence_set) is not EvidenceSet:
             raise TypeError("evidence_set must be exactly an EvidenceSet")
 
+        if not all(
+            type(reference) is EvidenceReference
+            for reference in evidence_set.evidence
+        ):
+            raise TypeError(
+                "evidence set references must be exactly EvidenceReference objects"
+            )
+
         with self.database.connection() as connection:
             connection.execute("BEGIN IMMEDIATE")
             existing = connection.execute(
@@ -530,10 +538,6 @@ class Repository:
             )
 
             for index, reference in enumerate(evidence_set.evidence):
-                if type(reference) is not EvidenceReference:
-                    raise TypeError(
-                        "evidence set references must be exactly EvidenceReference objects"
-                    )
                 connection.execute(
                     """
                     INSERT INTO evidence_set_items (
