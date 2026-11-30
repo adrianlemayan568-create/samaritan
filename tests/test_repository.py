@@ -862,6 +862,70 @@ def test_list_events_hydrates_participants_in_batch(tmp_path):
         assert event.participants == expected[event.event_id]
 
 
+def test_evidence_set_rejects_reference_subclasses_before_new_persistence(
+    tmp_path,
+):
+    class CustomEvidenceReference(EvidenceReference):
+        pass
+
+    repository, _, _ = make_repository(tmp_path)
+
+    evidence_set = EvidenceSet(
+        evidence_set_id=new_id(),
+        evidence=(
+            CustomEvidenceReference(observation_id=new_id()),
+        ),
+        created_at=NOW,
+    )
+
+    with pytest.raises(
+        TypeError,
+        match="exactly EvidenceReference objects",
+    ):
+        repository.persist_evidence_set(evidence_set)
+
+    assert repository.get_evidence_set(evidence_set.evidence_set_id) is None
+
+
+def test_evidence_set_rejects_reference_subclasses_on_idempotent_persistence(
+    tmp_path,
+):
+    class CustomEvidenceReference(EvidenceReference):
+        pass
+
+    repository, _, source = make_repository(tmp_path)
+    observation = make_observation(source)
+    repository.persist_observation(observation)
+
+    evidence_set_id = new_id()
+    original = EvidenceSet(
+        evidence_set_id=evidence_set_id,
+        evidence=(
+            EvidenceReference(observation_id=observation.observation_id),
+        ),
+        created_at=NOW,
+    )
+    repository.persist_evidence_set(original)
+
+    repeated = EvidenceSet(
+        evidence_set_id=evidence_set_id,
+        evidence=(
+            CustomEvidenceReference(
+                observation_id=observation.observation_id,
+            ),
+        ),
+        created_at=NOW,
+    )
+
+    with pytest.raises(
+        TypeError,
+        match="exactly EvidenceReference objects",
+    ):
+        repository.persist_evidence_set(repeated)
+
+    assert repository.get_evidence_set(evidence_set_id) == original
+
+
 def test_evidence_set_round_trip_preserves_order_and_reference_granularity(tmp_path):
     repository, _, source = make_repository(tmp_path)
     observation = make_observation(source)
