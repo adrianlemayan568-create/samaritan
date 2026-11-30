@@ -37,7 +37,7 @@ class PropositionProvenanceValidator:
         semantics_registry: PropositionSemanticsRegistry,
         construction_registry: PropositionConstructionRegistry,
     ) -> None:
-        if type(repository) is not Repository:
+        if not isinstance(repository, Repository):
             raise TypeError("repository must be a Repository")
         if type(semantics_registry) is not PropositionSemanticsRegistry:
             raise TypeError("semantics_registry must be a PropositionSemanticsRegistry")
