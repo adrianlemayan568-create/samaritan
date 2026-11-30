@@ -101,6 +101,58 @@ def test_default_semantics_has_stable_golden_fingerprint():
     )
 
 
+def test_fingerprint_accepts_compatible_semantics_and_component_subclasses():
+    class ExtendedRoleDefinition(PropositionRoleDefinition):
+        pass
+
+    class ExtendedSemantics(PropositionSemantics):
+        pass
+
+    semantics = make_semantics()
+    extended_roles = tuple(
+        ExtendedRoleDefinition(
+            role_name=role.role_name,
+            role_kind=role.role_kind,
+            cardinality=role.cardinality,
+            meaning=role.meaning,
+            entity_type=role.entity_type,
+            event_type=role.event_type,
+            required=role.required,
+            schema_version=role.schema_version,
+        )
+        for role in semantics.roles
+    )
+    extended = ExtendedSemantics(
+        proposition_type=semantics.proposition_type,
+        semantics_version=semantics.semantics_version,
+        roles=extended_roles,
+        temporal_constraints=semantics.temporal_constraints,
+        temporal_scope=semantics.temporal_scope,
+        parameters=semantics.parameters,
+        description=semantics.description,
+        schema_version=semantics.schema_version,
+    )
+
+    assert proposition_semantics_fingerprint(extended) == (
+        proposition_semantics_fingerprint(semantics)
+    )
+
+
+def test_fingerprint_revalidates_semantics_subclass_base_invariants():
+    class UnvalidatedSemantics(PropositionSemantics):
+        def __post_init__(self):
+            pass
+
+    semantics = UnvalidatedSemantics(
+        proposition_type="test_sequence",
+        semantics_version=0,
+        roles=make_semantics().roles,
+    )
+
+    with pytest.raises(ValueError, match="positive integer"):
+        proposition_semantics_fingerprint(semantics)
+
+
 def test_fingerprint_excludes_description():
     semantics = make_semantics()
     revised_description = replace(
