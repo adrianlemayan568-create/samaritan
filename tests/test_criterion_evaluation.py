@@ -65,6 +65,10 @@ from samaritan.proposition_construction_contracts import (
 from samaritan.proposition_validation import PropositionProvenanceValidator
 
 
+class ExtendedRepository(Repository):
+    """Test repository extension without changing persistence behavior."""
+
+
 
 
 def _test_construction_registry():
@@ -155,6 +159,7 @@ def make_evaluation_context(tmp_path):
 
 def test_registered_event_attribute_evaluator_returns_stance_neutral_finding(tmp_path, monkeypatch):
     repository, proposition, evidence_set, event, semantics_registry = make_evaluation_context(tmp_path)
+    repository = ExtendedRepository(repository.database)
     parameters = (
         CriterionParameterDefinition("event_role", "string", required=True),
         CriterionParameterDefinition("attribute_name", "string", required=True),
@@ -247,6 +252,7 @@ def test_evaluator_registry_rejects_arbitrary_evaluator_callbacks():
 
 def test_hypothesis_evaluation_engine_runs_findings_and_synthesis_end_to_end(tmp_path, monkeypatch):
     repository, proposition, evidence_set, event, semantics_registry = make_evaluation_context(tmp_path)
+    repository = ExtendedRepository(repository.database)
     parameter_definitions = (
         CriterionParameterDefinition("event_role", "string", required=True),
         CriterionParameterDefinition("attribute_name", "string", required=True),
