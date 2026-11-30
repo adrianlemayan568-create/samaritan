@@ -165,7 +165,10 @@ def test_registered_event_attribute_evaluator_returns_stance_neutral_finding(tmp
         CriterionParameterDefinition("attribute_name", "string", required=True),
         CriterionParameterDefinition("expected_value", "string", required=True),
     )
-    criterion = CriterionDefinition(
+    class ExtendedCriterionDefinition(CriterionDefinition):
+        pass
+
+    criterion = ExtendedCriterionDefinition(
         criterion_id="authentication-result",
         criterion_type="authentication_result",
         parameters_json='{"event_role":"success_event","attribute_name":"result","expected_value":"success"}',
