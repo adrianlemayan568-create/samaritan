@@ -2218,3 +2218,126 @@ def test_repository_subclass_supports_proposition_construction_and_validation(
         DatabaseIntegrityError, match="invalid or mismatched event"
     ):
         resolve_manifest_selection(extended_repository, manifest)
+
+
+def test_construction_registry_accepts_definition_and_nested_binding_subclasses():
+    class ExtendedConstructionDefinition(PropositionConstructionDefinition):
+        pass
+
+    class ExtendedEventRoleBinding(EventRoleBinding):
+        pass
+
+    class ExtendedParticipantRoleBinding(ParticipantRoleBinding):
+        pass
+
+    class ExtendedEntityRoleBinding(EntityRoleBinding):
+        pass
+
+    class ExtendedEventAttributeParameterBinding(EventAttributeParameterBinding):
+        pass
+
+    class ExtendedTemporalDifferenceParameterBinding(TemporalDifferenceParameterBinding):
+        pass
+
+    class ExtendedRelationshipParameterBinding(RelationshipParameterBinding):
+        pass
+
+    base = build_default_proposition_construction_registry().get(
+        "account_authentication_sequence", 1
+    )
+    event_bindings = tuple(
+        ExtendedEventRoleBinding(
+            item.semantic_role, item.event_type, item.schema_version
+        )
+        for item in base.event_bindings
+    )
+    entity_bindings = (
+        ExtendedEntityRoleBinding(
+            "account",
+            tuple(
+                ExtendedParticipantRoleBinding(
+                    item.event_role, item.participant_role, item.schema_version
+                )
+                for item in base.entity_bindings[0].participant_bindings
+            ),
+        ),
+    )
+    definition = ExtendedConstructionDefinition(
+        base.construction_id,
+        base.construction_version,
+        base.proposition_type,
+        base.semantics_version,
+        event_bindings,
+        entity_bindings,
+        base.description,
+        (
+            ExtendedEventAttributeParameterBinding(
+                "status", "failure_event", "status", "The event status."
+            ),
+        ),
+        (
+            ExtendedTemporalDifferenceParameterBinding(
+                "elapsed_seconds", "failure_event", "success_event",
+                "Elapsed time between events."
+            ),
+        ),
+        (
+            ExtendedRelationshipParameterBinding(
+                "relationship_ref", "account", "secondary_account",
+                "account_links_device", "relationship_id",
+                "An explicit relationship reference."
+            ),
+        ),
+        base.schema_version,
+    )
+    registry = PropositionConstructionRegistry()
+
+    registry.register(definition)
+
+    assert registry.get(definition.construction_id, 1) is definition
+
+
+def test_construction_registry_revalidates_nested_binding_subclasses():
+    class UnvalidatedEventRoleBinding(EventRoleBinding):
+        def __post_init__(self):
+            pass
+
+    base = build_default_proposition_construction_registry().get(
+        "account_authentication_sequence", 1
+    )
+    invalid_binding = UnvalidatedEventRoleBinding(
+        "failure_event", "authentication_failure", 999
+    )
+    definition = replace(
+        base,
+        event_bindings=(invalid_binding, *base.event_bindings[1:]),
+    )
+
+    with pytest.raises(ValueError, match="unsupported event role binding schema version"):
+        PropositionConstructionRegistry().register(definition)
+
+
+def test_construction_registry_revalidates_definition_subclasses():
+    class UnvalidatedConstructionDefinition(PropositionConstructionDefinition):
+        def __post_init__(self):
+            pass
+
+    base = build_default_proposition_construction_registry().get(
+        "account_authentication_sequence", 1
+    )
+    definition = UnvalidatedConstructionDefinition(
+        base.construction_id,
+        0,
+        base.proposition_type,
+        base.semantics_version,
+        base.event_bindings,
+        base.entity_bindings,
+        base.description,
+        base.event_attribute_bindings,
+        base.temporal_parameter_bindings,
+        base.relationship_parameter_bindings,
+        base.schema_version,
+    )
+
+    with pytest.raises(ValueError, match="construction_version"):
+        PropositionConstructionRegistry().register(definition)
