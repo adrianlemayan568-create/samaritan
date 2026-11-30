@@ -3,6 +3,8 @@
 from dataclasses import dataclass, replace
 from datetime import timedelta
 
+import pytest
+
 from samaritan.contracts import new_id
 from samaritan.correlation import CorrelationEngine
 from samaritan.correlation_contracts import CorrelationRule
@@ -537,8 +539,6 @@ def test_matcher_revalidates_nested_component_subclasses():
         ambiguity_policy=base.ambiguity_policy,
         schema_version=base.schema_version,
     )
-
-    import pytest
 
     with pytest.raises(TypeError, match="strict must be a boolean"):
         match_hypothesis_pattern(invalid_pattern, (), (), {})
