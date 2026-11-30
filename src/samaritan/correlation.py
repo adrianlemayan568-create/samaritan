@@ -178,6 +178,12 @@ class CorrelationEngine:
                 "rules must contain only CorrelationRule objects"
             )
 
+        # Re-run the base contract even when a subclass overrides
+        # __post_init__. Subclasses may extend infrastructure-facing rule
+        # objects, but cannot bypass the declarative rule invariants.
+        for rule in configured_rules:
+            CorrelationRule.__post_init__(rule)
+
         rule_ids = tuple(rule.rule_id for rule in configured_rules)
 
         if len(rule_ids) != len(set(rule_ids)):
