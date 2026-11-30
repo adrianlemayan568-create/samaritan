@@ -53,6 +53,11 @@ from samaritan.proposition_validation import (
 )
 
 
+class ExtendedRepository(Repository):
+    """Test repository extension without changing persistence behavior."""
+
+
+
 def make_repository(tmp_path):
     database = Database(tmp_path / "construction.db")
     database.initialize()
@@ -2132,3 +2137,75 @@ def test_manifest_event_pagination_rejects_repeated_event_ids(tmp_path, monkeypa
     ):
         resolve_manifest_selection(repository, manifest)
     assert offsets == [0, 500]
+
+
+def test_repository_subclass_supports_proposition_construction_and_validation(
+    tmp_path, monkeypatch
+):
+    repository, source, start = make_repository(tmp_path)
+    extended_repository = ExtendedRepository(repository.database)
+    account = Entity(
+        entity_id=new_id(),
+        entity_type="user_account",
+        canonical_identifier="repository-subclass-account",
+        created_at=start,
+    )
+    event = persist_event(
+        extended_repository,
+        source,
+        account,
+        "authentication_success",
+        "target",
+        start,
+        '{"result":"success"}',
+    )
+    evidence_set = EvidenceSet(
+        evidence_set_id=new_id(),
+        evidence=(EvidenceReference(event_id=event.event_id),),
+        created_at=start,
+    )
+    extended_repository.persist_evidence_set(evidence_set)
+
+    semantics_registry = build_default_proposition_semantics_registry()
+    construction_registry = build_default_proposition_construction_registry()
+    constructor = PropositionConstructor(
+        extended_repository, semantics_registry, construction_registry
+    )
+    proposition = constructor.construct(
+        evidence_set, "account_authentication_sequence", 1
+    )
+    selection = resolve_manifest_selection(
+        extended_repository, proposition.evidence_manifest
+    )
+    assert selection.events == (event,)
+
+    validator = PropositionProvenanceValidator(
+        extended_repository, semantics_registry, construction_registry
+    )
+    validator.validate(proposition)
+
+    manifest = proposition.evidence_manifest
+    with pytest.raises(TypeError, match="Repository"):
+        PropositionConstructor(
+            object(),
+            build_default_proposition_semantics_registry(),
+            build_default_proposition_construction_registry(),
+        )
+    with pytest.raises(TypeError, match="Repository"):
+        PropositionProvenanceValidator(
+            object(),
+            build_default_proposition_semantics_registry(),
+            build_default_proposition_construction_registry(),
+        )
+    with pytest.raises(TypeError, match="Repository"):
+        resolve_manifest_selection(object(), manifest)
+
+    monkeypatch.setattr(
+        extended_repository,
+        "get_event",
+        lambda _event_id: replace(event, event_id=new_id()),
+    )
+    with pytest.raises(
+        DatabaseIntegrityError, match="invalid or mismatched event"
+    ):
+        resolve_manifest_selection(extended_repository, manifest)
