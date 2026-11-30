@@ -389,9 +389,15 @@ class HypothesisGenerationEngine:
                 f"referenced event does not exist: {event_id}"
             )
 
-        if not isinstance(event, Event):
+        if type(event) is not Event:
             raise DatabaseIntegrityError(
                 f"repository returned an invalid event: {event_id}"
+            )
+
+        if event.event_id != event_id:
+            raise DatabaseIntegrityError(
+                "repository returned an event with mismatched identity: "
+                f"requested {event_id}, received {event.event_id}"
             )
 
         return event
@@ -409,10 +415,17 @@ class HypothesisGenerationEngine:
                 f"{observation_id}"
             )
 
-        if not isinstance(observation, Observation):
+        if type(observation) is not Observation:
             raise DatabaseIntegrityError(
                 "repository returned an invalid observation: "
                 f"{observation_id}"
+            )
+
+        if observation.observation_id != observation_id:
+            raise DatabaseIntegrityError(
+                "repository returned an observation with mismatched identity: "
+                f"requested {observation_id}, "
+                f"received {observation.observation_id}"
             )
 
         return observation
