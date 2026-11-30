@@ -1647,3 +1647,39 @@ def test_rule_revalidates_bearing_subclasses_that_override_post_init():
             base_rule.review_status,
             base_rule.schema_version,
         )
+
+
+def test_criterion_registry_revalidates_criterion_subclasses_at_evaluation_boundary():
+    class UnvalidatedCriterionDefinition(CriterionDefinition):
+        def __post_init__(self):
+            pass
+
+    criterion = UnvalidatedCriterionDefinition(
+        "criterion",
+        "event_attribute_present",
+        "{}",
+        "A criterion.",
+        "independence-assertion",
+        (),
+        1,
+        0,
+    )
+
+    with pytest.raises(ValueError, match="evaluator_version"):
+        CriterionEvaluatorRegistry().validate_criterion(criterion)
+
+
+def test_outcome_registry_revalidates_outcome_definition_subclasses():
+    class UnvalidatedOutcomeDefinition(CriterionOutcomeDefinition):
+        def __post_init__(self):
+            pass
+
+    outcome = UnvalidatedOutcomeDefinition(
+        "event_attribute_present",
+        "present",
+        "The attribute is present.",
+        0,
+    )
+
+    with pytest.raises(ValueError, match="vocabulary_version"):
+        CriterionOutcomeRegistry().register(outcome)
