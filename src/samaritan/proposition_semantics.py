@@ -17,6 +17,13 @@ TEMPORAL_RELATIONS = frozenset({"precedes"})
 PARAMETER_TYPES = frozenset({"string", "integer", "boolean"})
 
 
+def _validate_contract_subclass(value: object, base_type: type, field_name: str) -> None:
+    """Re-run base invariants for an accepted declarative contract subclass."""
+    if not isinstance(value, base_type):
+        raise TypeError(f"{field_name} must be a {base_type.__name__} object")
+    base_type.__post_init__(value)
+
+
 def _validate_nfc_identifier(value: str, field_name: str) -> str:
     """Require identifiers to use one canonical Unicode representation."""
     normalized = unicodedata.normalize("NFC", value)
@@ -277,42 +284,28 @@ class PropositionSemantics:
         if not isinstance(self.roles, tuple) or not self.roles:
             raise TypeError("roles must be a non-empty tuple")
 
-        if not all(
-            type(item) is PropositionRoleDefinition for item in self.roles
-        ):
-            raise TypeError(
-                "roles must contain PropositionRoleDefinition objects"
-            )
+        for item in self.roles:
+            _validate_contract_subclass(item, PropositionRoleDefinition, "roles")
 
         if not isinstance(self.temporal_constraints, tuple):
             raise TypeError("temporal_constraints must be a tuple")
 
-        if not all(
-            type(item) is TemporalConstraintDefinition
-            for item in self.temporal_constraints
-        ):
-            raise TypeError(
-                "temporal_constraints must contain "
-                "TemporalConstraintDefinition objects"
+        for item in self.temporal_constraints:
+            _validate_contract_subclass(
+                item, TemporalConstraintDefinition, "temporal_constraints"
             )
 
-        if (
-            self.temporal_scope is not None
-            and not type(self.temporal_scope) is TemporalScopeDefinition
-        ):
-            raise TypeError(
-                "temporal_scope must be a TemporalScopeDefinition or None"
+        if self.temporal_scope is not None:
+            _validate_contract_subclass(
+                self.temporal_scope, TemporalScopeDefinition, "temporal_scope"
             )
 
         if not isinstance(self.parameters, tuple):
             raise TypeError("parameters must be a tuple")
 
-        if not all(
-            type(item) is SemanticParameterDefinition
-            for item in self.parameters
-        ):
-            raise TypeError(
-                "parameters must contain SemanticParameterDefinition objects"
+        for item in self.parameters:
+            _validate_contract_subclass(
+                item, SemanticParameterDefinition, "parameters"
             )
 
         role_names = [item.role_name for item in self.roles]
@@ -442,8 +435,9 @@ class PropositionSemanticsRegistry:
         self._frozen = False
 
     def register(self, definition: PropositionSemantics) -> None:
-        if type(definition) is not PropositionSemantics:
-            raise TypeError("definition must be exactly PropositionSemantics")
+        _validate_contract_subclass(
+            definition, PropositionSemantics, "definition"
+        )
         if self._frozen:
             raise RuntimeError("proposition semantics registry is frozen")
 
