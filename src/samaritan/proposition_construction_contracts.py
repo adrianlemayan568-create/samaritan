@@ -51,8 +51,10 @@ class EntityRoleBinding:
         object.__setattr__(self, "semantic_role", validate_identifier(self.semantic_role, "semantic_role"))
         if not isinstance(self.participant_bindings, tuple) or not self.participant_bindings:
             raise TypeError("participant_bindings must be a non-empty tuple")
-        if not all(type(item) is ParticipantRoleBinding for item in self.participant_bindings):
-            raise TypeError("participant_bindings must contain ParticipantRoleBinding objects")
+        for item in self.participant_bindings:
+            _validate_contract_subclass(
+                item, ParticipantRoleBinding, "participant_bindings"
+            )
         event_roles = tuple(item.event_role for item in self.participant_bindings)
         if len(event_roles) != len(set(event_roles)):
             raise ValueError("participant event roles must be unique")
@@ -127,6 +129,13 @@ def _validate_version(value: int, name: str) -> None:
         raise ValueError(f"unsupported {name} schema version")
 
 
+def _validate_contract_subclass(value: object, base_type: type, field_name: str) -> None:
+    """Re-run base invariants for an accepted declarative contract subclass."""
+    if not isinstance(value, base_type):
+        raise TypeError(f"{field_name} must contain {base_type.__name__} objects")
+    base_type.__post_init__(value)
+
+
 @dataclass(frozen=True, slots=True)
 class PropositionConstructionDefinition:
     """Bind exact proposition semantics fields to validated source structures."""
@@ -153,12 +162,12 @@ class PropositionConstructionDefinition:
                 raise ValueError(f"{field_name} must be a positive integer")
         if not isinstance(self.event_bindings, tuple) or not self.event_bindings:
             raise TypeError("event_bindings must be a non-empty tuple")
-        if not all(type(item) is EventRoleBinding for item in self.event_bindings):
-            raise TypeError("event_bindings must contain EventRoleBinding objects")
+        for item in self.event_bindings:
+            _validate_contract_subclass(item, EventRoleBinding, "event_bindings")
         if not isinstance(self.entity_bindings, tuple):
             raise TypeError("entity_bindings must be a tuple")
-        if not all(type(item) is EntityRoleBinding for item in self.entity_bindings):
-            raise TypeError("entity_bindings must contain EntityRoleBinding objects")
+        for item in self.entity_bindings:
+            _validate_contract_subclass(item, EntityRoleBinding, "entity_bindings")
         semantic_roles = tuple(item.semantic_role for item in self.event_bindings + self.entity_bindings)
         if len(semantic_roles) != len(set(semantic_roles)):
             raise ValueError("each semantic role must have exactly one construction binding")
@@ -171,18 +180,24 @@ class PropositionConstructionDefinition:
             + self.temporal_parameter_bindings
             + self.relationship_parameter_bindings
         )
-        if not isinstance(self.event_attribute_bindings, tuple) or not all(
-            type(item) is EventAttributeParameterBinding for item in self.event_attribute_bindings
-        ):
-            raise TypeError("event_attribute_bindings must contain EventAttributeParameterBinding objects")
-        if not isinstance(self.temporal_parameter_bindings, tuple) or not all(
-            type(item) is TemporalDifferenceParameterBinding for item in self.temporal_parameter_bindings
-        ):
-            raise TypeError("temporal_parameter_bindings must contain TemporalDifferenceParameterBinding objects")
-        if not isinstance(self.relationship_parameter_bindings, tuple) or not all(
-            type(item) is RelationshipParameterBinding for item in self.relationship_parameter_bindings
-        ):
-            raise TypeError("relationship_parameter_bindings must contain RelationshipParameterBinding objects")
+        if not isinstance(self.event_attribute_bindings, tuple):
+            raise TypeError("event_attribute_bindings must be a tuple")
+        for item in self.event_attribute_bindings:
+            _validate_contract_subclass(
+                item, EventAttributeParameterBinding, "event_attribute_bindings"
+            )
+        if not isinstance(self.temporal_parameter_bindings, tuple):
+            raise TypeError("temporal_parameter_bindings must be a tuple")
+        for item in self.temporal_parameter_bindings:
+            _validate_contract_subclass(
+                item, TemporalDifferenceParameterBinding, "temporal_parameter_bindings"
+            )
+        if not isinstance(self.relationship_parameter_bindings, tuple):
+            raise TypeError("relationship_parameter_bindings must be a tuple")
+        for item in self.relationship_parameter_bindings:
+            _validate_contract_subclass(
+                item, RelationshipParameterBinding, "relationship_parameter_bindings"
+            )
         parameter_names = tuple(item.parameter_name for item in parameter_bindings)
         if len(parameter_names) != len(set(parameter_names)):
             raise ValueError("semantic parameter bindings must be unique")
@@ -210,8 +225,9 @@ class PropositionConstructionRegistry:
         self._frozen = False
 
     def register(self, definition: PropositionConstructionDefinition) -> None:
-        if type(definition) is not PropositionConstructionDefinition:
-            raise TypeError("definition must be exactly PropositionConstructionDefinition")
+        _validate_contract_subclass(
+            definition, PropositionConstructionDefinition, "definition"
+        )
         if self._frozen:
             raise RuntimeError("proposition construction registry is frozen")
         key = (definition.construction_id, definition.construction_version)
