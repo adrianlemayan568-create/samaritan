@@ -21,6 +21,8 @@ from samaritan.reasoning_contracts import (
     AlternativeEvaluation,
     BearingDefinition,
     CriterionDefinition,
+    CriterionEvaluatorDefinition,
+    CriterionEvaluatorRegistry,
     CriterionFinding,
     CriterionOutcomeDefinition,
     CriterionOutcomeRegistry,
@@ -1424,4 +1426,224 @@ def test_evaluation_rule_requires_distinct_independence_assertion_ids():
             bearing_definitions=rule.bearing_definitions,
             description=rule.description,
             review_status=rule.review_status,
+        )
+
+
+def test_evaluation_definition_subclasses_are_accepted_and_base_validated():
+    class ExtendedParameterDefinition(CriterionParameterDefinition):
+        pass
+
+    class ExtendedCriterionDefinition(CriterionDefinition):
+        pass
+
+    class ExtendedEvaluatorDefinition(CriterionEvaluatorDefinition):
+        pass
+
+    class ExtendedOutcomeDefinition(CriterionOutcomeDefinition):
+        pass
+
+    parameters = (
+        ExtendedParameterDefinition("event_role", "string", required=True),
+        ExtendedParameterDefinition("attribute_name", "string", required=True),
+    )
+    evaluator = ExtendedEvaluatorDefinition(
+        "event_attribute_present",
+        1,
+        "event_attribute_present",
+        parameters,
+        "Check whether a declared event attribute is present.",
+    )
+    evaluator_registry = CriterionEvaluatorRegistry()
+    evaluator_registry.register(evaluator)
+
+    criterion = ExtendedCriterionDefinition(
+        "attribute-presence",
+        "event_attribute_present",
+        '{"event_role":"failure_event","attribute_name":"status"}',
+        "The failure event contains a status attribute.",
+        "attribute-presence-source",
+        parameters,
+    )
+    assert evaluator_registry.validate_criterion(criterion) is evaluator
+    assert evaluator_registry.output_codes_for(criterion) == ("present",)
+
+    outcomes = CriterionOutcomeRegistry()
+    outcome = ExtendedOutcomeDefinition(
+        "event_attribute_present",
+        "present",
+        "The declared attribute is present.",
+    )
+    outcomes.register(outcome)
+    finding = CriterionFinding(
+        finding_id=str(uuid4()),
+        criterion_id=criterion.criterion_id,
+        status="matched",
+        outcome_code="present",
+        evidence=(EvidenceReference(event_id=str(uuid4())),),
+        rationale="The event contains the declared attribute.",
+    )
+    finding.validate_against(criterion, outcomes)
+
+    assert outcomes.get("event_attribute_present", 1, "present") is outcome
+
+
+def test_evaluator_registry_revalidates_subclass_and_preserves_finite_allowlist():
+    class UnvalidatedEvaluatorDefinition(CriterionEvaluatorDefinition):
+        def __post_init__(self):
+            pass
+
+    definition = UnvalidatedEvaluatorDefinition(
+        "custom_evaluator",
+        1,
+        "custom_callback",
+        (),
+        "An attempted custom evaluator.",
+    )
+
+    with pytest.raises(ValueError, match="unsupported built-in evaluator type"):
+        CriterionEvaluatorRegistry().register(definition)
+
+
+def test_criterion_definition_revalidates_parameter_subclasses():
+    class UnvalidatedParameterDefinition(CriterionParameterDefinition):
+        def __post_init__(self):
+            pass
+
+    parameter = UnvalidatedParameterDefinition(
+        "mode", "arbitrary_type", required=True
+    )
+
+    with pytest.raises(ValueError, match="unsupported criterion parameter type"):
+        CriterionDefinition(
+            "criterion",
+            "event_attribute_present",
+            '{"mode":"x"}',
+            "A criterion.",
+            "independence-assertion",
+            (parameter,),
+        )
+
+
+def test_rule_registry_accepts_rule_criterion_and_bearing_subclasses():
+    class ExtendedCriterionDefinition(CriterionDefinition):
+        pass
+
+    class ExtendedBearingDefinition(BearingDefinition):
+        pass
+
+    class ExtendedEvaluationRule(HypothesisEvaluationRule):
+        pass
+
+    specification, criterion, _ = make_specification()
+    base_rule = specification.evaluation_rule
+    extended_criterion = ExtendedCriterionDefinition(
+        criterion.criterion_id,
+        criterion.criterion_type,
+        criterion.parameters_json,
+        criterion.description,
+        criterion.independence_assertion_id,
+        criterion.parameter_definitions,
+        criterion.outcome_vocabulary_version,
+        criterion.evaluator_version,
+        criterion.attacker_influenceable,
+        criterion.schema_version,
+    )
+    extended_bearings = tuple(
+        ExtendedBearingDefinition(
+            item.criterion_id,
+            item.outcome_code,
+            item.alternative_id,
+            item.focal_judgment,
+            item.alternative_judgment,
+            item.evaluability_role,
+            item.rationale,
+            item.basis,
+            item.author,
+            item.review_status,
+            item.schema_version,
+        )
+        for item in base_rule.bearing_definitions
+    )
+    rule = ExtendedEvaluationRule(
+        base_rule.evaluation_rule_id,
+        base_rule.rule_version,
+        base_rule.proposition_type,
+        base_rule.semantics_version,
+        base_rule.semantics_fingerprint,
+        (extended_criterion,),
+        extended_bearings,
+        base_rule.description,
+        base_rule.review_status,
+        base_rule.schema_version,
+    )
+    extended_specification = HypothesisSpecification(
+        specification.hypothesis,
+        specification.alternatives,
+        rule,
+    )
+    registry = HypothesisEvaluationRuleRegistry()
+
+    registry.register(rule)
+
+    assert registry.get(rule.evaluation_rule_id, rule.rule_version) is rule
+    assert extended_specification.evaluation_rule is rule
+
+
+def test_rule_registry_revalidates_subclasses_that_override_post_init():
+    class UnvalidatedEvaluationRule(HypothesisEvaluationRule):
+        def __post_init__(self):
+            pass
+
+    base_rule = make_specification()[0].evaluation_rule
+    rule = UnvalidatedEvaluationRule(
+        base_rule.evaluation_rule_id,
+        0,
+        base_rule.proposition_type,
+        base_rule.semantics_version,
+        base_rule.semantics_fingerprint,
+        base_rule.criterion_definitions,
+        base_rule.bearing_definitions,
+        base_rule.description,
+        base_rule.review_status,
+        base_rule.schema_version,
+    )
+
+    with pytest.raises(ValueError, match="rule_version"):
+        HypothesisEvaluationRuleRegistry().register(rule)
+
+
+def test_rule_revalidates_bearing_subclasses_that_override_post_init():
+    class UnvalidatedBearingDefinition(BearingDefinition):
+        def __post_init__(self):
+            pass
+
+    specification, _, _ = make_specification()
+    base_rule = specification.evaluation_rule
+    invalid_bearing = base_rule.bearing_definitions[0]
+    invalid_bearing = UnvalidatedBearingDefinition(
+        invalid_bearing.criterion_id,
+        invalid_bearing.outcome_code,
+        invalid_bearing.alternative_id,
+        "causes",
+        invalid_bearing.alternative_judgment,
+        invalid_bearing.evaluability_role,
+        invalid_bearing.rationale,
+        invalid_bearing.basis,
+        invalid_bearing.author,
+        invalid_bearing.review_status,
+        invalid_bearing.schema_version,
+    )
+
+    with pytest.raises(ValueError, match="unsupported focal consistency judgment"):
+        HypothesisEvaluationRule(
+            base_rule.evaluation_rule_id,
+            base_rule.rule_version,
+            base_rule.proposition_type,
+            base_rule.semantics_version,
+            base_rule.semantics_fingerprint,
+            base_rule.criterion_definitions,
+            (invalid_bearing, *base_rule.bearing_definitions[1:]),
+            base_rule.description,
+            base_rule.review_status,
+            base_rule.schema_version,
         )
