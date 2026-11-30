@@ -12,6 +12,7 @@ import uuid
 
 from dataclasses import dataclass
 from datetime import datetime, timezone
+import unicodedata
 from typing import Any
 
 
@@ -44,6 +45,30 @@ def validate_text(value: str, field_name: str) -> str:
             f"{field_name} must be non-empty and have no surrounding whitespace"
         )
 
+    return value
+
+
+def validate_identifier(value: str, field_name: str) -> str:
+    """Validate bounded ASCII identifiers with precomposed Latin-1 letters."""
+    value = validate_text(value, field_name)
+    if len(value) > 128 or not value[0].isalpha():
+        raise ValueError(f"{field_name} must be a 1-128 character identifier")
+    for char in value:
+        if char.isascii() and (char.isalnum() or char in "_.-"):
+            continue
+        # Permit only precomposed Latin-1 letters beyond ASCII. This excludes
+        # Latin Extended lookalikes and combining marks; it is not full
+        # Unicode confusable detection.
+        name = unicodedata.name(char, "")
+        if (
+            "\u00C0" <= char <= "\u00FF"
+            and char.isalpha()
+            and name.startswith("LATIN ")
+        ):
+            continue
+        raise ValueError(
+            f"{field_name} contains a disallowed or visually ambiguous character"
+        )
     return value
 
 

@@ -1,5 +1,6 @@
 """Integration tests for evidence-preserving event correlation."""
 
+from dataclasses import dataclass
 from datetime import timedelta
 
 import pytest
@@ -455,6 +456,47 @@ def test_engine_rejects_non_repository_argument():
         CorrelationEngine(object(), (make_rule(),))
 
 
+def test_engine_accepts_valid_correlation_rule_subclasses(tmp_path):
+    repository, _, _ = make_repository(tmp_path)
+
+    class ExtendedCorrelationRule(CorrelationRule):
+        pass
+
+    base = make_rule()
+    extended = ExtendedCorrelationRule(
+        rule_id=base.rule_id,
+        event_type_pairs=base.event_type_pairs,
+        shared_entity_types=base.shared_entity_types,
+        max_time_delta_seconds=base.max_time_delta_seconds,
+        description=base.description,
+        schema_version=base.schema_version,
+    )
+
+    engine = CorrelationEngine(repository, (extended,))
+
+    assert engine.rules == (extended,)
+
+
+def test_engine_revalidates_correlation_rule_subclasses(tmp_path):
+    repository, _, _ = make_repository(tmp_path)
+
+    @dataclass(frozen=True, slots=True)
+    class UnvalidatedCorrelationRule(CorrelationRule):
+        def __post_init__(self):
+            pass
+
+    invalid = UnvalidatedCorrelationRule(
+        rule_id="invalid-subclass",
+        event_type_pairs=(),
+        shared_entity_types=("user_account",),
+        max_time_delta_seconds=300,
+        description="Invalid subclass fixture",
+    )
+
+    with pytest.raises(ValueError, match="event_type_pairs cannot be empty"):
+        CorrelationEngine(repository, (invalid,))
+
+
 def test_engine_rejects_empty_rules(tmp_path):
     repository, _, _ = make_repository(tmp_path)
 
@@ -534,3 +576,101 @@ def test_batch_over_limit_is_rejected_before_event_retrieval(
 
     with pytest.raises(ValueError, match="100 unique events"):
         engine.correlate_events(event_ids)
+
+
+def test_repository_event_identity_mismatch_is_rejected(
+    tmp_path,
+    monkeypatch,
+):
+    repository, _, source = make_repository(tmp_path)
+    user = make_entity("user_account", "synthetic-user")
+    first = make_test_event(
+        repository, source, (user,), "authentication_failure",
+        source.created_at,
+    )
+    second = make_test_event(
+        repository, source, (user,), "authentication_success",
+        source.created_at + timedelta(seconds=30),
+    )
+    original_get_event = repository.get_event
+
+    def return_wrong_event(event_id):
+        if event_id == first.event_id:
+            return original_get_event(second.event_id)
+        return original_get_event(event_id)
+
+    monkeypatch.setattr(repository, "get_event", return_wrong_event)
+
+    with pytest.raises(
+        DatabaseIntegrityError,
+        match="mismatched identity",
+    ):
+        make_engine(repository).correlate_pair(
+            first.event_id, second.event_id
+        )
+
+
+def test_repository_unexpected_participant_entity_is_rejected(
+    tmp_path,
+    monkeypatch,
+):
+    repository, _, source = make_repository(tmp_path)
+    user = make_entity("user_account", "synthetic-user")
+    first = make_test_event(
+        repository, source, (user,), "authentication_failure",
+        source.created_at,
+    )
+    second = make_test_event(
+        repository, source, (user,), "authentication_success",
+        source.created_at + timedelta(seconds=30),
+    )
+    original_get_entities = repository.get_entities_by_ids
+    unexpected = make_entity("user_account", "unexpected-user")
+
+    def return_unexpected_entities(entity_ids):
+        return original_get_entities(entity_ids) + (unexpected,)
+
+    monkeypatch.setattr(
+        repository, "get_entities_by_ids", return_unexpected_entities
+    )
+
+    with pytest.raises(
+        DatabaseIntegrityError,
+        match="unexpected participant entity",
+    ):
+        make_engine(repository).correlate_pair(
+            first.event_id, second.event_id
+        )
+
+
+def test_repository_duplicate_participant_entity_is_rejected(
+    tmp_path,
+    monkeypatch,
+):
+    repository, _, source = make_repository(tmp_path)
+    user = make_entity("user_account", "synthetic-user")
+    first = make_test_event(
+        repository, source, (user,), "authentication_failure",
+        source.created_at,
+    )
+    second = make_test_event(
+        repository, source, (user,), "authentication_success",
+        source.created_at + timedelta(seconds=30),
+    )
+    original_get_entities = repository.get_entities_by_ids
+
+    def return_duplicate_entities(entity_ids):
+        entities = original_get_entities(entity_ids)
+        return entities + entities[:1]
+
+    monkeypatch.setattr(
+        repository, "get_entities_by_ids", return_duplicate_entities
+    )
+
+    with pytest.raises(
+        DatabaseIntegrityError,
+        match="duplicate participant entity",
+    ):
+        make_engine(repository).correlate_pair(
+            first.event_id, second.event_id
+        )
