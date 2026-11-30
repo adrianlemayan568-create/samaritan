@@ -16,6 +16,7 @@ from samaritan.reasoning_contracts import (
     CriterionEvaluatorRegistry,
     CriterionOutcomeRegistry,
     HypothesisEvaluationRecord,
+    HypothesisEvaluationRule,
     HypothesisEvaluationRuleRegistry,
     HypothesisSpecification,
 )
@@ -140,12 +141,14 @@ class HypothesisEvaluationEngine:
                 "supplied evaluation rule does not match its registered immutable definition"
             )
         rule = registered_rule
-        rule.validate_outcome_coverage(
+        HypothesisEvaluationRule.validate_outcome_coverage(
+            rule,
             self.criterion_engine.evaluator_registry,
             self.outcome_registry,
             tuple(item.alternative_id for item in specification.alternatives),
         )
-        rule.validate_for(
+        HypothesisEvaluationRule.validate_for(
+            rule,
             specification.hypothesis.proposition,
             production=production,
         )
