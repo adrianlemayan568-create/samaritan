@@ -66,6 +66,11 @@ class HypothesisGenerationEngine:
                 "rules must contain only HypothesisGenerationRule objects"
             )
 
+        # Re-run base validation for compatible rule subclasses. This
+        # includes the complete nested pattern and its component contracts.
+        for rule in configured_rules:
+            HypothesisGenerationRule.__post_init__(rule)
+
         rule_ids = tuple(rule.rule_id for rule in configured_rules)
 
         if len(rule_ids) != len(set(rule_ids)):
@@ -91,6 +96,11 @@ class HypothesisGenerationEngine:
             raise TypeError(
                 "correlation_rules must contain only CorrelationRule objects"
             )
+
+        # Correlation rules supplied for evidence verification are also
+        # untrusted declarative inputs, not trusted because they are subclasses.
+        for rule in configured_correlation_rules:
+            CorrelationRule.__post_init__(rule)
 
         correlation_rule_ids = tuple(
             rule.rule_id for rule in configured_correlation_rules
