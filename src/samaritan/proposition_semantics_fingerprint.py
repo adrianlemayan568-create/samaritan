@@ -90,8 +90,12 @@ def canonical_proposition_semantics_payload(
     bindings are not part of PropositionSemantics and must remain independent
     from the meaning represented by this fingerprint.
     """
-    if type(semantics) is not PropositionSemantics:
-        raise TypeError("semantics must be PropositionSemantics")
+    if not isinstance(semantics, PropositionSemantics):
+        raise TypeError("semantics must be a PropositionSemantics object")
+
+    # Fingerprinting is an identity boundary: do not trust an overridden
+    # subclass __post_init__ to have preserved the base semantic invariants.
+    PropositionSemantics.__post_init__(semantics)
 
     roles = sorted(
         (_role_payload(role) for role in semantics.roles),
