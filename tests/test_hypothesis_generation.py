@@ -788,3 +788,57 @@ def test_engine_rejects_non_correlation_rule_items(tmp_path):
             (make_generation_rule(),),
             correlation_rules=(object(),),
         )
+
+
+def test_repository_event_identity_mismatch_is_rejected(
+    tmp_path,
+    monkeypatch,
+):
+    repository, _, source = make_repository(tmp_path)
+    user = make_entity("user_account", "synthetic-user")
+    events = make_event_chain(
+        repository, source, user, source.created_at
+    )
+    correlations = correlate_chain(repository, events)
+    original_get_event = repository.get_event
+
+    def return_wrong_event(event_id):
+        if event_id == events[0].event_id:
+            return original_get_event(events[1].event_id)
+        return original_get_event(event_id)
+
+    monkeypatch.setattr(repository, "get_event", return_wrong_event)
+
+    with pytest.raises(
+        DatabaseIntegrityError,
+        match="mismatched identity",
+    ):
+        make_engine(repository).generate(correlations)
+
+
+def test_repository_observation_identity_mismatch_is_rejected(
+    tmp_path,
+    monkeypatch,
+):
+    repository, _, source = make_repository(tmp_path)
+    user = make_entity("user_account", "synthetic-user")
+    events = make_event_chain(
+        repository, source, user, source.created_at
+    )
+    correlations = correlate_chain(repository, events)
+    original_get_observation = repository.get_observation
+
+    def return_wrong_observation(observation_id):
+        if observation_id == events[0].observation_id:
+            return original_get_observation(events[1].observation_id)
+        return original_get_observation(observation_id)
+
+    monkeypatch.setattr(
+        repository, "get_observation", return_wrong_observation
+    )
+
+    with pytest.raises(
+        DatabaseIntegrityError,
+        match="mismatched identity",
+    ):
+        make_engine(repository).generate(correlations)
