@@ -9,6 +9,7 @@ from samaritan.reasoning_contracts import (
     CriterionFinding,
     CriterionOutcomeRegistry,
     DiagnosticitySynthesis,
+    HypothesisEvaluationRule,
     HypothesisSpecification,
     RESIDUAL_ALTERNATIVE_ID,
 )
@@ -47,7 +48,9 @@ class DiagnosticitySynthesizer:
             raise TypeError("findings must contain CriterionFinding objects")
 
         rule = specification.evaluation_rule
-        rule.validate_for(specification.hypothesis.proposition, production=production)
+        HypothesisEvaluationRule.validate_for(
+            rule, specification.hypothesis.proposition, production=production
+        )
         by_criterion = {item.criterion_id: item for item in rule.criterion_definitions}
         findings_by_criterion: dict[str, CriterionFinding] = {}
         for finding in supplied:
