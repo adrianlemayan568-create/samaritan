@@ -1,6 +1,6 @@
 """Tests for complete declarative hypothesis-pattern matching."""
 
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import timedelta
 
 from samaritan.contracts import new_id
@@ -13,6 +13,7 @@ from samaritan.hypothesis_generation_contracts import (
     PatternCorrelationConstraint,
     PatternEntityBinding,
     PatternEventRole,
+    PatternTemporalConstraint,
 )
 from samaritan.hypothesis_patterns import match_hypothesis_pattern
 
@@ -439,3 +440,105 @@ def test_role_permutations_of_the_same_event_set_are_ambiguous(tmp_path):
 
     assert len(correlations) == 1
     assert result.hypotheses == ()
+
+
+
+def test_matcher_accepts_nested_pattern_component_subclasses():
+    base = make_generation_rule().pattern
+
+    class ExtendedEventRole(PatternEventRole):
+        pass
+
+    class ExtendedCorrelationConstraint(PatternCorrelationConstraint):
+        pass
+
+    class ExtendedEntityBinding(PatternEntityBinding):
+        pass
+
+    class ExtendedTemporalConstraint(PatternTemporalConstraint):
+        pass
+
+    class ExtendedPattern(HypothesisPattern):
+        pass
+
+    pattern = ExtendedPattern(
+        pattern_id=base.pattern_id,
+        version=base.version,
+        event_roles=tuple(
+            ExtendedEventRole(item.role_name, item.event_type)
+            for item in base.event_roles
+        ),
+        correlation_constraints=tuple(
+            ExtendedCorrelationConstraint(
+                item.first_event_role,
+                item.second_event_role,
+                item.correlation_rule_id,
+            )
+            for item in base.correlation_constraints
+        ),
+        entity_bindings=tuple(
+            ExtendedEntityBinding(
+                item.binding_name,
+                item.event_role,
+                item.entity_type,
+                item.participant_role,
+            )
+            for item in base.entity_bindings
+        ),
+        temporal_constraints=tuple(
+            ExtendedTemporalConstraint(
+                item.earlier_event_role,
+                item.later_event_role,
+                item.strict,
+                item.maximum_interval_seconds,
+            )
+            for item in base.temporal_constraints
+        ),
+        event_cardinality=base.event_cardinality,
+        event_reuse_policy=base.event_reuse_policy,
+        ambiguity_policy=base.ambiguity_policy,
+        schema_version=base.schema_version,
+    )
+
+    assert match_hypothesis_pattern(pattern, (), (), {}) == ()
+
+
+def test_matcher_revalidates_nested_component_subclasses():
+    base = make_generation_rule().pattern
+
+    @dataclass(frozen=True, slots=True)
+    class UnvalidatedTemporalConstraint(PatternTemporalConstraint):
+        def __post_init__(self):
+            pass
+
+    @dataclass(frozen=True, slots=True)
+    class UnvalidatedPattern(HypothesisPattern):
+        def __post_init__(self):
+            pass
+
+    invalid_temporal = UnvalidatedTemporalConstraint(
+        earlier_event_role="failure",
+        later_event_role="success",
+        strict=1,
+        maximum_interval_seconds=300,
+    )
+    invalid_pattern = UnvalidatedPattern(
+        pattern_id=base.pattern_id,
+        version=base.version,
+        event_roles=base.event_roles,
+        correlation_constraints=base.correlation_constraints,
+        entity_bindings=base.entity_bindings,
+        temporal_constraints=(
+            invalid_temporal,
+            *base.temporal_constraints[1:],
+        ),
+        event_cardinality=base.event_cardinality,
+        event_reuse_policy=base.event_reuse_policy,
+        ambiguity_policy=base.ambiguity_policy,
+        schema_version=base.schema_version,
+    )
+
+    import pytest
+
+    with pytest.raises(TypeError, match="strict must be a boolean"):
+        match_hypothesis_pattern(invalid_pattern, (), (), {})
