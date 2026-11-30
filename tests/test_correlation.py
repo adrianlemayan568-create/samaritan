@@ -534,3 +534,101 @@ def test_batch_over_limit_is_rejected_before_event_retrieval(
 
     with pytest.raises(ValueError, match="100 unique events"):
         engine.correlate_events(event_ids)
+
+
+def test_repository_event_identity_mismatch_is_rejected(
+    tmp_path,
+    monkeypatch,
+):
+    repository, _, source = make_repository(tmp_path)
+    user = make_entity("user_account", "synthetic-user")
+    first = make_test_event(
+        repository, source, (user,), "authentication_failure",
+        source.created_at,
+    )
+    second = make_test_event(
+        repository, source, (user,), "authentication_success",
+        source.created_at + timedelta(seconds=30),
+    )
+    original_get_event = repository.get_event
+
+    def return_wrong_event(event_id):
+        if event_id == first.event_id:
+            return original_get_event(second.event_id)
+        return original_get_event(event_id)
+
+    monkeypatch.setattr(repository, "get_event", return_wrong_event)
+
+    with pytest.raises(
+        DatabaseIntegrityError,
+        match="mismatched identity",
+    ):
+        make_engine(repository).correlate_pair(
+            first.event_id, second.event_id
+        )
+
+
+def test_repository_unexpected_participant_entity_is_rejected(
+    tmp_path,
+    monkeypatch,
+):
+    repository, _, source = make_repository(tmp_path)
+    user = make_entity("user_account", "synthetic-user")
+    first = make_test_event(
+        repository, source, (user,), "authentication_failure",
+        source.created_at,
+    )
+    second = make_test_event(
+        repository, source, (user,), "authentication_success",
+        source.created_at + timedelta(seconds=30),
+    )
+    original_get_entities = repository.get_entities_by_ids
+    unexpected = make_entity("user_account", "unexpected-user")
+
+    def return_unexpected_entities(entity_ids):
+        return original_get_entities(entity_ids) + (unexpected,)
+
+    monkeypatch.setattr(
+        repository, "get_entities_by_ids", return_unexpected_entities
+    )
+
+    with pytest.raises(
+        DatabaseIntegrityError,
+        match="unexpected participant entity",
+    ):
+        make_engine(repository).correlate_pair(
+            first.event_id, second.event_id
+        )
+
+
+def test_repository_duplicate_participant_entity_is_rejected(
+    tmp_path,
+    monkeypatch,
+):
+    repository, _, source = make_repository(tmp_path)
+    user = make_entity("user_account", "synthetic-user")
+    first = make_test_event(
+        repository, source, (user,), "authentication_failure",
+        source.created_at,
+    )
+    second = make_test_event(
+        repository, source, (user,), "authentication_success",
+        source.created_at + timedelta(seconds=30),
+    )
+    original_get_entities = repository.get_entities_by_ids
+
+    def return_duplicate_entities(entity_ids):
+        entities = original_get_entities(entity_ids)
+        return entities + entities[:1]
+
+    monkeypatch.setattr(
+        repository, "get_entities_by_ids", return_duplicate_entities
+    )
+
+    with pytest.raises(
+        DatabaseIntegrityError,
+        match="duplicate participant entity",
+    ):
+        make_engine(repository).correlate_pair(
+            first.event_id, second.event_id
+        )
