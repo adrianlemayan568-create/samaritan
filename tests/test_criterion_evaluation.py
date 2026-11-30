@@ -195,6 +195,15 @@ def test_registered_event_attribute_evaluator_returns_stance_neutral_finding(tmp
         meaning="The event attribute differs from the expected value or is absent.",
     ))
     fixed_time = datetime(2026, 11, 21, 12, 0, tzinfo=timezone.utc)
+    with pytest.raises(TypeError, match="Repository"):
+        CriterionEvaluationEngine(
+            object(),
+            evaluators,
+            outcomes,
+            provenance_validator=_test_provenance_validator(
+                repository, semantics_registry
+            ),
+        )
     engine = CriterionEvaluationEngine(
         repository, evaluators, outcomes,
         provenance_validator=_test_provenance_validator(repository, semantics_registry),
