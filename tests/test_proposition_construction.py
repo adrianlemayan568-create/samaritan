@@ -2261,6 +2261,14 @@ def test_construction_registry_accepts_definition_and_nested_binding_subclasses(
                 for item in base.entity_bindings[0].participant_bindings
             ),
         ),
+        ExtendedEntityRoleBinding(
+            "secondary_account",
+            (
+                ExtendedParticipantRoleBinding(
+                    "host_activity_event", "secondary"
+                ),
+            ),
+        ),
     )
     definition = ExtendedConstructionDefinition(
         base.construction_id,
