@@ -65,8 +65,9 @@ class CriterionEvaluationEngine:
         evidence_set: EvidenceSet,
     ) -> CriterionFinding:
         """Produce a stance-neutral finding from registered evidence and evaluator types."""
-        if type(criterion) is not CriterionDefinition:
+        if not isinstance(criterion, CriterionDefinition):
             raise TypeError("criterion must be a CriterionDefinition")
+        CriterionDefinition.__post_init__(criterion)
         if type(proposition) is not Proposition:
             raise TypeError("proposition must be a Proposition")
         if type(evidence_set) is not EvidenceSet:
