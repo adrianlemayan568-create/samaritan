@@ -83,6 +83,32 @@ def test_repository_requires_database_instance(tmp_path):
         Repository("not a database")
 
 
+def test_database_subclass_is_supported_by_repository(tmp_path):
+    class ExtendedDatabase(Database):
+        pass
+
+    database = ExtendedDatabase(tmp_path / "extended-database.db")
+    database.initialize()
+    repository = Repository(database)
+    source = Source(
+        source_id=new_id(),
+        source_type="synthetic",
+        name="database subclass test source",
+        created_at=NOW,
+    )
+
+    repository.register_source(source)
+
+    assert repository.database is database
+    with database.connection() as connection:
+        row = connection.execute(
+            "SELECT source_id FROM sources WHERE source_id = ?",
+            (source.source_id,),
+        ).fetchone()
+    assert row is not None
+    assert row["source_id"] == source.source_id
+
+
 def test_register_source_persists_source(tmp_path):
     repository, database, source = make_repository(tmp_path)
 
