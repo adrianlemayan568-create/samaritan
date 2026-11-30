@@ -1,5 +1,6 @@
 """Integration tests for evidence-preserving event correlation."""
 
+from dataclasses import dataclass
 from datetime import timedelta
 
 import pytest
@@ -453,6 +454,47 @@ def test_duplicate_rule_ids_are_rejected(tmp_path):
 def test_engine_rejects_non_repository_argument():
     with pytest.raises(TypeError, match="Repository"):
         CorrelationEngine(object(), (make_rule(),))
+
+
+def test_engine_accepts_valid_correlation_rule_subclasses(tmp_path):
+    repository, _, _ = make_repository(tmp_path)
+
+    class ExtendedCorrelationRule(CorrelationRule):
+        pass
+
+    base = make_rule()
+    extended = ExtendedCorrelationRule(
+        rule_id=base.rule_id,
+        event_type_pairs=base.event_type_pairs,
+        shared_entity_types=base.shared_entity_types,
+        max_time_delta_seconds=base.max_time_delta_seconds,
+        description=base.description,
+        schema_version=base.schema_version,
+    )
+
+    engine = CorrelationEngine(repository, (extended,))
+
+    assert engine.rules == (extended,)
+
+
+def test_engine_revalidates_correlation_rule_subclasses(tmp_path):
+    repository, _, _ = make_repository(tmp_path)
+
+    @dataclass(frozen=True, slots=True)
+    class UnvalidatedCorrelationRule(CorrelationRule):
+        def __post_init__(self):
+            pass
+
+    invalid = UnvalidatedCorrelationRule(
+        rule_id="invalid-subclass",
+        event_type_pairs=(),
+        shared_entity_types=("user_account",),
+        max_time_delta_seconds=300,
+        description="Invalid subclass fixture",
+    )
+
+    with pytest.raises(ValueError, match="event_type_pairs cannot be empty"):
+        CorrelationEngine(repository, (invalid,))
 
 
 def test_engine_rejects_empty_rules(tmp_path):
