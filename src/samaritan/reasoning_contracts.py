@@ -36,6 +36,13 @@ def _json_object(value: str, name: str) -> str:
     return json.dumps(parsed, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 
 
+def _validate_contract_subclass(value: object, base_type: type, field_name: str) -> None:
+    """Re-run base invariants for an accepted declarative contract subclass."""
+    if not isinstance(value, base_type):
+        raise TypeError(f"{field_name} must be a {base_type.__name__} object")
+    base_type.__post_init__(value)
+
+
 @dataclass(frozen=True, slots=True)
 class CriterionParameterDefinition:
     """Declare one typed parameter accepted by a criterion definition."""
@@ -88,10 +95,12 @@ class CriterionDefinition:
             object.__setattr__(self, name, validate_identifier(getattr(self, name), name))
         object.__setattr__(self, "description", validate_text(self.description, "description"))
         object.__setattr__(self, "parameters_json", _json_object(self.parameters_json, "parameters_json"))
-        if not isinstance(self.parameter_definitions, tuple) or not all(
-            type(item) is CriterionParameterDefinition for item in self.parameter_definitions
-        ):
+        if not isinstance(self.parameter_definitions, tuple):
             raise TypeError("parameter_definitions must be a tuple of CriterionParameterDefinition objects")
+        for item in self.parameter_definitions:
+            _validate_contract_subclass(
+                item, CriterionParameterDefinition, "parameter_definitions"
+            )
         parameter_names = tuple(item.parameter_name for item in self.parameter_definitions)
         if len(parameter_names) != len(set(parameter_names)):
             raise ValueError("criterion parameter names must be unique")
@@ -177,10 +186,12 @@ class CriterionEvaluatorDefinition:
             raise ValueError("evaluator_version must be a positive integer")
         if self.evaluator_type not in SUPPORTED_EVALUATOR_TYPES:
             raise ValueError("unsupported built-in evaluator type")
-        if not isinstance(self.parameter_definitions, tuple) or not all(
-            type(item) is CriterionParameterDefinition for item in self.parameter_definitions
-        ):
+        if not isinstance(self.parameter_definitions, tuple):
             raise TypeError("parameter_definitions must be a tuple of CriterionParameterDefinition objects")
+        for item in self.parameter_definitions:
+            _validate_contract_subclass(
+                item, CriterionParameterDefinition, "parameter_definitions"
+            )
         names = tuple(item.parameter_name for item in self.parameter_definitions)
         if len(names) != len(set(names)):
             raise ValueError("evaluator parameter names must be unique")
@@ -227,8 +238,9 @@ class CriterionEvaluatorRegistry:
         self._frozen = False
 
     def register(self, definition: CriterionEvaluatorDefinition) -> None:
-        if type(definition) is not CriterionEvaluatorDefinition:
-            raise TypeError("definition must be exactly CriterionEvaluatorDefinition")
+        _validate_contract_subclass(
+            definition, CriterionEvaluatorDefinition, "definition"
+        )
         if self._frozen:
             raise RuntimeError("criterion evaluator registry is frozen")
         key = (definition.criterion_type, definition.evaluator_version)
@@ -257,8 +269,7 @@ class CriterionEvaluatorRegistry:
         }[definition.evaluator_type]
 
     def validate_criterion(self, criterion: CriterionDefinition) -> CriterionEvaluatorDefinition:
-        if not type(criterion) is CriterionDefinition:
-            raise TypeError("criterion must be CriterionDefinition")
+        _validate_contract_subclass(criterion, CriterionDefinition, "criterion")
         definition = self.get(criterion.criterion_type, criterion.evaluator_version)
         if criterion.parameter_definitions != definition.parameter_definitions:
             raise ValueError("criterion parameter definitions do not match its evaluator")
@@ -287,8 +298,9 @@ class CriterionOutcomeRegistry:
         self._frozen = False
 
     def register(self, definition: CriterionOutcomeDefinition) -> None:
-        if type(definition) is not CriterionOutcomeDefinition:
-            raise TypeError("definition must be exactly CriterionOutcomeDefinition")
+        _validate_contract_subclass(
+            definition, CriterionOutcomeDefinition, "definition"
+        )
         if self._frozen:
             raise RuntimeError("criterion outcome registry is frozen")
         key = (definition.criterion_type, definition.vocabulary_version, definition.outcome_code)
@@ -384,8 +396,7 @@ class CriterionFinding:
         _schema(self.schema_version, "criterion finding")
 
     def validate_against(self, criterion: CriterionDefinition, outcomes: CriterionOutcomeRegistry) -> None:
-        if not type(criterion) is CriterionDefinition:
-            raise TypeError("criterion must be CriterionDefinition")
+        _validate_contract_subclass(criterion, CriterionDefinition, "criterion")
         if self.criterion_id != criterion.criterion_id:
             raise ValueError("finding criterion ID does not match its definition")
         if self.outcome_code is not None:
@@ -484,12 +495,16 @@ class HypothesisEvaluationRule:
             raise ValueError("unsupported evaluation rule review status")
         if not isinstance(self.criterion_definitions, tuple) or not self.criterion_definitions:
             raise TypeError("criterion_definitions must be a non-empty tuple")
-        if not all(type(item) is CriterionDefinition for item in self.criterion_definitions):
-            raise TypeError("criterion_definitions must contain CriterionDefinition objects")
+        for item in self.criterion_definitions:
+            _validate_contract_subclass(
+                item, CriterionDefinition, "criterion_definitions"
+            )
         if not isinstance(self.bearing_definitions, tuple) or not self.bearing_definitions:
             raise TypeError("bearing_definitions must be a non-empty tuple")
-        if not all(type(item) is BearingDefinition for item in self.bearing_definitions):
-            raise TypeError("bearing_definitions must contain BearingDefinition objects")
+        for item in self.bearing_definitions:
+            _validate_contract_subclass(
+                item, BearingDefinition, "bearing_definitions"
+            )
         ids = tuple(item.criterion_id for item in self.criterion_definitions)
         if len(ids) != len(set(ids)):
             raise ValueError("criterion IDs in an evaluation rule must be unique")
@@ -603,8 +618,9 @@ class HypothesisEvaluationRuleRegistry:
         self._frozen = False
 
     def register(self, definition: HypothesisEvaluationRule) -> None:
-        if type(definition) is not HypothesisEvaluationRule:
-            raise TypeError("definition must be exactly HypothesisEvaluationRule")
+        _validate_contract_subclass(
+            definition, HypothesisEvaluationRule, "definition"
+        )
         if self._frozen:
             raise RuntimeError("hypothesis evaluation rule registry is frozen")
         key = (definition.evaluation_rule_id, definition.rule_version)
@@ -659,8 +675,9 @@ class HypothesisSpecification:
             raise ValueError("an alternative cannot duplicate the focal proposition")
         if len(proposition_ids) != len(set(proposition_ids)):
             raise ValueError("alternative propositions must be unique")
-        if type(self.evaluation_rule) is not HypothesisEvaluationRule:
-            raise TypeError("evaluation_rule must be HypothesisEvaluationRule")
+        _validate_contract_subclass(
+            self.evaluation_rule, HypothesisEvaluationRule, "evaluation_rule"
+        )
         for alternative in self.alternatives:
             if (
                 alternative.proposition.proposition_type != focal_proposition.proposition_type
@@ -672,7 +689,9 @@ class HypothesisSpecification:
         allowed_alternative_ids = set(ids) | {RESIDUAL_ALTERNATIVE_ID}
         if any(item.alternative_id not in allowed_alternative_ids for item in self.evaluation_rule.bearing_definitions):
             raise ValueError("evaluation rule contains a bearing for an undeclared alternative")
-        self.evaluation_rule.validate_for(focal_proposition, production=False)
+        HypothesisEvaluationRule.validate_for(
+            self.evaluation_rule, focal_proposition, production=False
+        )
         if self.evaluation_rule.review_status == "reviewed" and any(
             item.review_status not in {"reviewed", "approved"}
             for item in self.evaluation_rule.bearing_definitions
@@ -768,10 +787,12 @@ class AlternativeEvaluation:
         """Require exact alternative, manifest, criterion, and outcome identity."""
         if type(alternative) is not HypothesisAlternative:
             raise TypeError("alternative must be a HypothesisAlternative")
-        if not isinstance(criterion_definitions, tuple) or not all(
-            type(item) is CriterionDefinition for item in criterion_definitions
-        ):
+        if not isinstance(criterion_definitions, tuple):
             raise TypeError("criterion_definitions must be a tuple of CriterionDefinition objects")
+        for item in criterion_definitions:
+            _validate_contract_subclass(
+                item, CriterionDefinition, "criterion_definitions"
+            )
         if type(outcome_registry) is not CriterionOutcomeRegistry:
             raise TypeError("outcome_registry must be a CriterionOutcomeRegistry")
         proposition = alternative.proposition
