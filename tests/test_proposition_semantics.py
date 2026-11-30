@@ -877,7 +877,7 @@ def test_semantics_registry_can_be_frozen_and_exposes_read_only_definitions():
         registry.definitions[(definition.proposition_type, 2)] = make_semantics(semantics_version=2)
 
 
-def test_semantics_rejects_unvalidated_role_definition_subclasses():
+def test_semantics_accepts_valid_role_definition_subclasses():
     class ExtendedRoleDefinition(PropositionRoleDefinition):
         pass
 
@@ -888,5 +888,55 @@ def test_semantics_rejects_unvalidated_role_definition_subclasses():
         event_type="authentication_failure",
         meaning="A test role.",
     )
-    with pytest.raises(TypeError, match="PropositionRoleDefinition"):
+
+    semantics = make_semantics(roles=(role,))
+
+    assert semantics.roles == (role,)
+
+
+def test_semantics_revalidates_role_subclasses_that_override_post_init():
+    class UnvalidatedRoleDefinition(PropositionRoleDefinition):
+        def __post_init__(self):
+            pass
+
+    role = UnvalidatedRoleDefinition(
+        role_name="event",
+        role_kind="unsupported",
+        cardinality="one",
+        event_type="authentication_failure",
+        meaning="A test role.",
+    )
+
+    with pytest.raises(ValueError, match="unsupported role kind"):
         make_semantics(roles=(role,))
+
+
+def test_registry_accepts_valid_semantics_subclasses():
+    class ExtendedSemantics(PropositionSemantics):
+        pass
+
+    definition = ExtendedSemantics(
+        proposition_type="extended_proposition",
+        semantics_version=1,
+        roles=(make_role(),),
+    )
+    registry = PropositionSemanticsRegistry()
+
+    registry.register(definition)
+
+    assert registry.get("extended_proposition", 1) is definition
+
+
+def test_registry_revalidates_semantics_subclasses_that_override_post_init():
+    class UnvalidatedSemantics(PropositionSemantics):
+        def __post_init__(self):
+            pass
+
+    definition = UnvalidatedSemantics(
+        proposition_type="extended_proposition",
+        semantics_version=0,
+        roles=(make_role(),),
+    )
+
+    with pytest.raises(ValueError, match="positive integer"):
+        PropositionSemanticsRegistry().register(definition)
