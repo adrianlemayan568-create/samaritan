@@ -40,7 +40,7 @@ class CriterionEvaluationEngine:
         provenance_validator: PropositionProvenanceValidator,
         clock: Callable[[], datetime] | None = None,
     ) -> None:
-        if type(repository) is not Repository:
+        if not isinstance(repository, Repository):
             raise TypeError("repository must be a Repository")
         if type(evaluator_registry) is not CriterionEvaluatorRegistry:
             raise TypeError("evaluator_registry must be a CriterionEvaluatorRegistry")
