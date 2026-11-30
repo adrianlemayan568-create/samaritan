@@ -1,6 +1,6 @@
 """Integration tests for evidence-backed hypothesis generation."""
 
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import timedelta
 
 import pytest
@@ -566,6 +566,95 @@ def test_engine_rejects_non_repository_argument():
             "not a repository",
             (make_generation_rule(),),
             correlation_rules=make_correlation_rules(),
+        )
+
+
+def test_engine_accepts_generation_rule_and_pattern_subclasses(tmp_path):
+    repository, _, _ = make_repository(tmp_path)
+    base = make_generation_rule()
+
+    class ExtendedPattern(HypothesisPattern):
+        pass
+
+    class ExtendedGenerationRule(HypothesisGenerationRule):
+        pass
+
+    pattern = ExtendedPattern(
+        pattern_id=base.pattern.pattern_id,
+        version=base.pattern.version,
+        event_roles=base.pattern.event_roles,
+        correlation_constraints=base.pattern.correlation_constraints,
+        entity_bindings=base.pattern.entity_bindings,
+        temporal_constraints=base.pattern.temporal_constraints,
+        event_cardinality=base.pattern.event_cardinality,
+        event_reuse_policy=base.pattern.event_reuse_policy,
+        ambiguity_policy=base.pattern.ambiguity_policy,
+        schema_version=base.pattern.schema_version,
+    )
+    rule = ExtendedGenerationRule(
+        rule_id=base.rule_id,
+        pattern=pattern,
+        statement=base.statement,
+        description=base.description,
+        schema_version=base.schema_version,
+    )
+
+    engine = HypothesisGenerationEngine(
+        repository,
+        (rule,),
+        correlation_rules=make_correlation_rules(),
+    )
+
+    assert engine.rules == (rule,)
+    assert engine.generate(()).hypotheses == ()
+
+
+def test_engine_revalidates_generation_rule_subclasses(tmp_path):
+    repository, _, _ = make_repository(tmp_path)
+    base = make_generation_rule()
+
+    @dataclass(frozen=True, slots=True)
+    class UnvalidatedGenerationRule(HypothesisGenerationRule):
+        def __post_init__(self):
+            pass
+
+    invalid = UnvalidatedGenerationRule(
+        rule_id="",
+        pattern=base.pattern,
+        statement=base.statement,
+        description=base.description,
+    )
+
+    with pytest.raises(ValueError, match="rule_id"):
+        HypothesisGenerationEngine(
+            repository,
+            (invalid,),
+            correlation_rules=make_correlation_rules(),
+        )
+
+
+def test_engine_revalidates_configured_correlation_rule_subclasses(tmp_path):
+    repository, _, _ = make_repository(tmp_path)
+    base = make_correlation_rules()[0]
+
+    @dataclass(frozen=True, slots=True)
+    class UnvalidatedCorrelationRule(CorrelationRule):
+        def __post_init__(self):
+            pass
+
+    invalid = UnvalidatedCorrelationRule(
+        rule_id="invalid-correlation-subclass",
+        event_type_pairs=(),
+        shared_entity_types=base.shared_entity_types,
+        max_time_delta_seconds=base.max_time_delta_seconds,
+        description=base.description,
+    )
+
+    with pytest.raises(ValueError, match="event_type_pairs cannot be empty"):
+        HypothesisGenerationEngine(
+            repository,
+            (make_generation_rule(),),
+            correlation_rules=(invalid,),
         )
 
 
