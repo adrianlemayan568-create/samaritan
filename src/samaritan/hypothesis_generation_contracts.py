@@ -188,6 +188,10 @@ class HypothesisPattern:
                 raise TypeError(
                     f"{name} must contain {expected_type.__name__} objects"
                 )
+            # Re-run each component's base invariants so a compatible
+            # subclass cannot bypass validation by overriding __post_init__.
+            for item in value:
+                expected_type.__post_init__(item)
 
         if len(self.event_roles) < 2:
             raise ValueError("a pattern requires at least two event roles")
@@ -356,6 +360,9 @@ class HypothesisGenerationRule:
         )
         if not isinstance(self.pattern, HypothesisPattern):
             raise TypeError("pattern must be a HypothesisPattern")
+        # Revalidate the complete nested declarative pattern at this
+        # contract boundary, including every nested component.
+        HypothesisPattern.__post_init__(self.pattern)
         object.__setattr__(
             self, "statement", validate_text(self.statement, "statement")
         )
