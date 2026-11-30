@@ -34,11 +34,30 @@ def resolve_participant_entities(
     retrieved_entities = repository.get_entities_by_ids(requested_ids)
 
     if not isinstance(retrieved_entities, tuple) or not all(
-        isinstance(entity, Entity)
+        type(entity) is Entity
         for entity in retrieved_entities
     ):
         raise DatabaseIntegrityError(
             "repository returned invalid participant entity records"
+        )
+
+    retrieved_ids = tuple(
+        entity.entity_id for entity in retrieved_entities
+    )
+    if len(retrieved_ids) != len(set(retrieved_ids)):
+        raise DatabaseIntegrityError(
+            "repository returned duplicate participant entity records"
+        )
+
+    unexpected_ids = tuple(
+        entity_id
+        for entity_id in retrieved_ids
+        if entity_id not in requested_ids
+    )
+    if unexpected_ids:
+        raise DatabaseIntegrityError(
+            "repository returned unexpected participant entity records: "
+            + ", ".join(unexpected_ids)
         )
 
     entities = {
@@ -256,9 +275,15 @@ class CorrelationEngine:
                 f"referenced event does not exist: {event_id}"
             )
 
-        if not isinstance(event, Event):
+        if type(event) is not Event:
             raise DatabaseIntegrityError(
                 f"repository returned an invalid event: {event_id}"
+            )
+
+        if event.event_id != event_id:
+            raise DatabaseIntegrityError(
+                "repository returned an event with mismatched identity: "
+                f"requested {event_id}, received {event.event_id}"
             )
 
         return event
