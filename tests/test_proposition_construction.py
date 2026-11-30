@@ -2150,19 +2150,25 @@ def test_repository_subclass_supports_proposition_construction_and_validation(
         canonical_identifier="repository-subclass-account",
         created_at=start,
     )
-    event = persist_event(
-        extended_repository,
-        source,
-        account,
-        "authentication_success",
-        "target",
-        start,
-        '{"result":"success"}',
+    events = (
+        persist_event(
+            extended_repository, source, account,
+            "authentication_failure", "target", start,
+        ),
+        persist_event(
+            extended_repository, source, account,
+            "authentication_success", "target", start + timedelta(seconds=90),
+            '{"result":"success"}',
+        ),
+        persist_event(
+            extended_repository, source, account,
+            "host_activity", "subject", start + timedelta(seconds=180),
+        ),
     )
     evidence_set = EvidenceSet(
         evidence_set_id=new_id(),
-        evidence=(EvidenceReference(event_id=event.event_id),),
-        created_at=start,
+        evidence=tuple(EvidenceReference(event_id=item.event_id) for item in events),
+        created_at=start + timedelta(minutes=4),
     )
     extended_repository.persist_evidence_set(evidence_set)
 
@@ -2177,7 +2183,7 @@ def test_repository_subclass_supports_proposition_construction_and_validation(
     selection = resolve_manifest_selection(
         extended_repository, proposition.evidence_manifest
     )
-    assert selection.events == (event,)
+    assert selection.events == events
 
     validator = PropositionProvenanceValidator(
         extended_repository, semantics_registry, construction_registry
@@ -2203,7 +2209,10 @@ def test_repository_subclass_supports_proposition_construction_and_validation(
     monkeypatch.setattr(
         extended_repository,
         "get_event",
-        lambda _event_id: replace(event, event_id=new_id()),
+        lambda event_id: replace(
+            next(item for item in events if item.event_id == event_id),
+            event_id=new_id(),
+        ),
     )
     with pytest.raises(
         DatabaseIntegrityError, match="invalid or mismatched event"
