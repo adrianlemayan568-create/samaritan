@@ -36,6 +36,9 @@ def match_hypothesis_pattern(
     """
     if not isinstance(pattern, HypothesisPattern):
         raise TypeError("pattern must be a HypothesisPattern")
+    # This public matcher is a trust boundary too: revalidate the complete
+    # declarative pattern, including nested component subclasses.
+    HypothesisPattern.__post_init__(pattern)
     if isinstance(correlations, (str, bytes)):
         raise TypeError("correlations must be an iterable of Correlation objects")
     if isinstance(events, (str, bytes)):
