@@ -59,7 +59,7 @@ def resolve_manifest_selection(
     manifest: PropositionEvidenceManifest,
 ) -> ResolvedManifestSelection:
     """Resolve event and observation references without widening event-only scope."""
-    if type(repository) is not Repository:
+    if not isinstance(repository, Repository):
         raise TypeError("repository must be a Repository")
     if type(manifest) is not PropositionEvidenceManifest:
         raise TypeError("manifest must be a PropositionEvidenceManifest")
