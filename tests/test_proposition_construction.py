@@ -2305,7 +2305,7 @@ def test_construction_registry_accepts_definition_and_nested_binding_subclasses(
     assert registry.get(definition.construction_id, 1) is definition
 
 
-def test_construction_registry_revalidates_nested_binding_subclasses():
+def test_construction_definition_revalidates_nested_binding_subclasses():
     class UnvalidatedEventRoleBinding(EventRoleBinding):
         def __post_init__(self):
             pass
@@ -2316,14 +2316,42 @@ def test_construction_registry_revalidates_nested_binding_subclasses():
     invalid_binding = UnvalidatedEventRoleBinding(
         "failure_event", "authentication_failure", 999
     )
-    definition = replace(
-        base,
-        event_bindings=(invalid_binding, *base.event_bindings[1:]),
+
+    with pytest.raises(
+        ValueError, match="unsupported event role binding schema version"
+    ):
+        replace(
+            base,
+            event_bindings=(invalid_binding, *base.event_bindings[1:]),
+        )
+
+
+def test_construction_registry_revalidates_corrupted_nested_binding_subclasses():
+    class UnvalidatedEventRoleBinding(EventRoleBinding):
+        def __post_init__(self):
+            pass
+
+    base = build_default_proposition_construction_registry().get(
+        "account_authentication_sequence", 1
+    )
+    invalid_binding = UnvalidatedEventRoleBinding(
+        "failure_event", "authentication_failure", 999
+    )
+    corrupted_definition = object.__new__(PropositionConstructionDefinition)
+    for field_name in PropositionConstructionDefinition.__dataclass_fields__:
+        object.__setattr__(
+            corrupted_definition, field_name, getattr(base, field_name)
+        )
+    object.__setattr__(
+        corrupted_definition,
+        "event_bindings",
+        (invalid_binding, *base.event_bindings[1:]),
     )
 
-    with pytest.raises(ValueError, match="unsupported event role binding schema version"):
-        PropositionConstructionRegistry().register(definition)
-
+    with pytest.raises(
+        ValueError, match="unsupported event role binding schema version"
+    ):
+        PropositionConstructionRegistry().register(corrupted_definition)
 
 def test_construction_registry_revalidates_definition_subclasses():
     class UnvalidatedConstructionDefinition(PropositionConstructionDefinition):
