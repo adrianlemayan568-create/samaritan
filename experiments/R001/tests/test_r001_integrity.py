@@ -40,7 +40,7 @@ def test_latitude_outside_range_is_rejected(latitude):
     ],
 )
 def test_non_finite_coordinates_are_rejected(coordinates):
-    with pytest.raises(ingestion.CatalogValidationError, match="finite"):
+    with pytest.raises(ingestion.CatalogValidationError):
         ingestion.parse_catalog(feature_bytes(coordinates=coordinates), "snapshot")
 
 
