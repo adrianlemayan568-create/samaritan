@@ -241,19 +241,38 @@ def test_multiple_parse_executions_for_one_snapshot_are_retained(repository, dat
     ).fetchone() == (2,)
 
 
-def test_nonparsed_result_cannot_store_normalized_events(repository, database):
+def test_parse_failure_is_persisted_without_normalized_events(repository, database):
     response = make_response(body=b"not json")
     repository.record_retrieval(make_attempt(), response)
     result = ingestion.parse_captured_response(response)
 
     assert result.outcome == "invalid_catalog"
-    with pytest.raises(ValueError, match="non-parsed"):
-        altered = ingestion.ParsingResult(
-            result.snapshot_id, result.outcome,
-            ingestion.parse_catalog(RAW_CATALOG, result.snapshot_id),
-            result.error_type, result.error_message,
+    result_id = repository.record_parsing_result(result, parsing_result_id="parse-invalid")
+    stored = database.execute(
+        "SELECT outcome, error_type, error_message FROM parsing_results "
+        "WHERE parsing_result_id = ?",
+        (result_id,),
+    ).fetchone()
+    assert stored == (
+        "invalid_catalog",
+        "CatalogValidationError",
+        "response body is not valid UTF-8 JSON",
+    )
+    assert database.execute(
+        "SELECT COUNT(*) FROM normalized_events WHERE parsing_result_id = ?",
+        (result_id,),
+    ).fetchone() == (0,)
+
+    with pytest.raises(sqlite3.IntegrityError, match="normalized events require a parsed result"):
+        database.execute(
+            """
+            INSERT INTO normalized_events (
+                parsing_result_id, snapshot_id, event_ordinal, event_id,
+                occurred_at_ms, magnitude, place, longitude, latitude, depth_km
+            ) VALUES (?, ?, 0, 'forbidden-event', 1, NULL, NULL, 0, 0, 0)
+            """,
+            (result_id, response.snapshot_id),
         )
-        repository.record_parsing_result(altered)
 
 
 def test_duplicate_attempt_identity_is_rejected_atomically(repository, database):
