@@ -62,7 +62,7 @@ Synthetic fixtures validate parser and integrity behavior. They are not evidence
 The source, acceptance tests, and integrity tests in this directory are reconstructed from the approved specification. They have not yet been executed on the IBM. The next verification step is to run the experiment tests explicitly:
 
 ```bash
-PYTHONPATH=experiments/R001/src .venv/bin/python -m pytest -q experiments/R001/tests/
+PYTHONPATH=experiments/R001/src python -m pytest -q experiments/R001/tests/
 ```
 
 The repository's default pytest configuration only discovers `tests/`, so the isolated R001 tests must be invoked explicitly. No test result is claimed until the tests are actually run.
