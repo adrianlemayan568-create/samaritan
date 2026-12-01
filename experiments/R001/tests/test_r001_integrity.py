@@ -202,3 +202,20 @@ def test_diagnostic_prefix_cannot_claim_completeness():
     assert prefix.body_size_at_least_bytes == 6
     assert prefix.complete is False
     assert prefix.prefix_sha256 == ingestion.calculate_sha256(b"01234")
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [
+        (("Bad\\rName", "value"),),
+        (("Bad\\nName", "value"),),
+        (("X-Test", "bad\\rvalue"),),
+        (("X-Test", "bad\\nvalue"),),
+    ],
+)
+def test_request_headers_reject_actual_carriage_returns_and_newlines(headers):
+    with pytest.raises(ValueError, match="cannot contain newline characters"):
+        ingestion.fetch_catalog(
+            "https://example.invalid",
+            request_headers=headers,
+        )
