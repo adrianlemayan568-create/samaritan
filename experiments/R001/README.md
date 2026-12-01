@@ -22,7 +22,7 @@ The limit selects the earliest ten matching records, not a representative sample
 
 R001 is an isolated experiment under `experiments/R001/`. It does not modify production application modules, production schemas, or production ingestion behavior. Its tests use synthetic fixtures and do not make live network requests. A live USGS request is a separate, explicitly invoked validation step.
 
-The experiment uses Python's standard library for HTTP and JSON handling. A separate experimental SQLite database may be added in a later phase; no production database is used.
+The experiment uses Python's standard library for HTTP, JSON, and SQLite handling. Its database is separate from the production Samaritan database and is ignored by Git (`*.db`, `*.sqlite`, and `*.sqlite3`). No production database or schema is used.
 
 ## Retrieval contract
 
@@ -51,6 +51,22 @@ Each GeoJSON feature is validated before becoming a `NormalizedEvent`:
 - Duplicate event IDs within one catalog are rejected.
 - Every normalized event retains the source snapshot ID.
 
+## Experimental SQLite persistence
+
+The isolated persistence layer is implemented in `src/r001_storage.py` and uses exactly five tables:
+
+1. `retrieval_attempts` — one record for every completed retrieval attempt.
+2. `response_snapshots` — complete response bodies stored as SQLite BLOBs with their exact-byte SHA-256 digests.
+3. `diagnostic_prefixes` — bounded, explicitly incomplete prefixes for oversized responses.
+4. `parsing_results` — separate records for each parse execution against a captured snapshot.
+5. `normalized_events` — parsed records linked to both their parsing result and source snapshot.
+
+Foreign keys are enabled. Database triggers reject updates and deletes on all five evidence tables; recursive triggers are enabled so `INSERT OR REPLACE` cannot silently bypass the delete guard through the repository's configured connections. Retrieval attempts and their corresponding response evidence are written in one transaction. Each parse execution and its normalized events are also written transactionally.
+
+These controls provide append-only behavior through the experiment's configured SQLite connections. They are not tamper-proof storage: someone with direct filesystem/database-administration access could alter the database or its schema. The database is experimental evidence storage, not a cryptographically immutable archive.
+
+The persistence layer has synthetic tests in `tests/test_r001_persistence.py`. These tests have been authored but have **not yet been executed on the IBM**.
+
 ## Interpretation limits
 
 A USGS catalog identifier identifies a catalog record. It does not, by itself, prove a distinct physical occurrence, independent confirmation, measurement correctness, completeness, causation, or any wider real-world conclusion. R001 ingests and preserves source records; it does not infer independence or causal relationships.
@@ -59,7 +75,7 @@ Synthetic fixtures validate parser and integrity behavior. They are not evidence
 
 ## Implementation and verification status
 
-The source, acceptance tests, and integrity tests in this directory are reconstructed from the approved specification. They have not yet been executed on the IBM. The next verification step is to run the experiment tests explicitly:
+The ingestion source, storage source, acceptance tests, integrity tests, and persistence tests in this directory are reconstructed from the approved specification. They have not yet been executed on the IBM. The next verification step is to run the experiment tests explicitly:
 
 ```bash
 PYTHONPATH=experiments/R001/src python -m pytest -q experiments/R001/tests/
