@@ -13,7 +13,6 @@ import math
 import sqlite3
 import uuid
 from collections.abc import Mapping
-from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -186,6 +185,7 @@ def connect_database(database_path: str | Path) -> sqlite3.Connection:
     """Open the isolated R001 database with foreign-key enforcement enabled."""
     connection = sqlite3.connect(str(database_path))
     connection.execute("PRAGMA foreign_keys = ON")
+    connection.execute("PRAGMA recursive_triggers = ON")
     enabled = connection.execute("PRAGMA foreign_keys").fetchone()
     if enabled != (1,):
         connection.close()
@@ -198,6 +198,7 @@ def initialize_database(connection: sqlite3.Connection) -> None:
     if not isinstance(connection, sqlite3.Connection):
         raise TypeError("connection must be a sqlite3.Connection")
     connection.execute("PRAGMA foreign_keys = ON")
+    connection.execute("PRAGMA recursive_triggers = ON")
     if connection.execute("PRAGMA foreign_keys").fetchone() != (1,):
         raise sqlite3.DatabaseError("foreign-key enforcement must be enabled")
 
@@ -232,6 +233,7 @@ class R001Repository:
             raise TypeError("connection must be a sqlite3.Connection")
         self.connection = connection
         self.connection.execute("PRAGMA foreign_keys = ON")
+        self.connection.execute("PRAGMA recursive_triggers = ON")
         if self.connection.execute("PRAGMA foreign_keys").fetchone() != (1,):
             raise sqlite3.DatabaseError("foreign-key enforcement must be enabled")
 
