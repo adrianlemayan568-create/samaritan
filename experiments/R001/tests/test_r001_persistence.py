@@ -301,3 +301,34 @@ def test_reinitialization_is_idempotent(database):
         "SELECT COUNT(*) FROM sqlite_master WHERE type='table' "
         "AND name NOT LIKE 'sqlite_%'"
     ).fetchone() == (5,)
+
+
+def test_replace_cannot_bypass_append_only_guards(repository, database):
+    repository.record_retrieval(make_attempt(), make_response())
+
+    with pytest.raises(sqlite3.IntegrityError, match="append-only"):
+        database.execute(
+            """
+            INSERT OR REPLACE INTO response_snapshots (
+                snapshot_id, attempt_id, http_status, response_headers_json,
+                raw_response_body, sha256, captured_at_utc
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                "snapshot-1", "attempt-1", 200, "[]", b"replacement",
+                ingestion.calculate_sha256(b"replacement"),
+                "2026-11-01T00:00:02.000000Z",
+            ),
+        )
+
+    row = database.execute(
+        "SELECT raw_response_body FROM response_snapshots WHERE snapshot_id = 'snapshot-1'"
+    ).fetchone()
+    assert bytes(row[0]) == RAW_CATALOG
+
+
+def test_unknown_database_schema_version_is_rejected(database):
+    database.execute("PRAGMA user_version = 99")
+
+    with pytest.raises(sqlite3.DatabaseError, match="unsupported R001 database version"):
+        initialize_database(database)
