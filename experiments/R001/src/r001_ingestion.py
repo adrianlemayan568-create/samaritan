@@ -116,6 +116,14 @@ class ParsingResult:
     error_type: str | None
     error_message: str | None
 
+    def __post_init__(self) -> None:
+        if self.outcome not in _PARSING_OUTCOMES:
+            raise ValueError(f"unsupported parsing outcome: {self.outcome!r}")
+        if self.outcome == "parsed" and self.error_type is not None:
+            raise ValueError("parsed results cannot contain an error")
+        if self.outcome != "parsed" and self.events:
+            raise ValueError("non-parsed results cannot contain normalized events")
+
 
 class _NoRedirectHandler(HTTPRedirectHandler):
     """Return redirects as responses instead of following them."""
@@ -183,7 +191,7 @@ def create_retrieval_attempt(
     if outcome in {"response_received", "response_too_large"} and error_type:
         raise ValueError("successful response capture cannot have error_type")
     headers = tuple((str(name), str(value)) for name, value in request_headers)
-    if any("\r" in name or "\n" in name or "\r" in value or "\n" in value for name, value in headers):
+    if any(chr(13) in name or chr(10) in name or chr(13) in value or chr(10) in value for name, value in headers):
         raise ValueError("request headers cannot contain newline characters")
     return RetrievalAttempt(
         attempt_id=attempt_id or str(uuid.uuid4()),
@@ -309,6 +317,8 @@ def fetch_catalog(
         raise TypeError("maximum_response_bytes must be an integer")
     if maximum_response_bytes < 1:
         raise ValueError("maximum_response_bytes must be positive")
+    if maximum_response_bytes > MAX_RESPONSE_BYTES:
+        raise ValueError("maximum_response_bytes cannot exceed the 5 MiB experiment limit")
     parameters = dict(request_parameters or {})
     if any(not isinstance(key, str) for key in parameters):
         raise TypeError("request parameter names must be strings")
