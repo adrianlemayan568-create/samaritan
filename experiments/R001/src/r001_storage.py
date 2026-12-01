@@ -223,12 +223,16 @@ def initialize_database(connection: sqlite3.Connection) -> None:
             """
         )
 
+    newline = chr(10)
     schema_script = (
-        "BEGIN IMMEDIATE;\\n"
+        "BEGIN IMMEDIATE;" + newline
         + _SCHEMA
-        + "\\n"
-        + "\\n".join(append_only_triggers)
-        + "\\nPRAGMA user_version = 1;\\nCOMMIT;"
+        + newline
+        + newline.join(append_only_triggers)
+        + newline
+        + "PRAGMA user_version = 1;"
+        + newline
+        + "COMMIT;"
     )
     try:
         connection.executescript(schema_script)
