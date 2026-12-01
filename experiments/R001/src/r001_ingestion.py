@@ -22,6 +22,16 @@ from urllib.parse import urlencode, urlsplit, urlunsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 
+USGS_ENDPOINT = "https://earthquake.usgs.gov/fdsnws/event/1/query"
+APPROVED_REQUEST_PARAMETERS = MappingProxyType(
+    {
+        "format": "geojson",
+        "starttime": "2026-11-01T00:00:00",
+        "endtime": "2026-11-08T00:00:00",
+        "orderby": "time-asc",
+        "limit": 10,
+    }
+)
 MAX_RESPONSE_BYTES = 5 * 1024 * 1024
 DEFAULT_TIMEOUT_SECONDS = 20.0
 DEFAULT_REQUEST_HEADERS = (
@@ -383,6 +393,20 @@ def fetch_catalog(
             attempt_id=attempt_id,
         )
         return attempt, None
+
+
+def fetch_approved_catalog(
+    *,
+    timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS,
+    maximum_response_bytes: int = MAX_RESPONSE_BYTES,
+) -> tuple[RetrievalAttempt, CapturedResponse | DiagnosticResponsePrefix | None]:
+    """Fetch the fixed, approved R001 USGS query exactly once."""
+    return fetch_catalog(
+        USGS_ENDPOINT,
+        request_parameters=APPROVED_REQUEST_PARAMETERS,
+        timeout_seconds=timeout_seconds,
+        maximum_response_bytes=maximum_response_bytes,
+    )
 
 
 def _finite_number(value: Any, field_name: str) -> float:
