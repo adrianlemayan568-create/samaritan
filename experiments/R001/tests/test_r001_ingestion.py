@@ -3,7 +3,7 @@
 from email.message import Message
 from io import BytesIO
 from pathlib import Path
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
 from urllib.request import Request
 
 import pytest
@@ -96,7 +96,16 @@ def test_sha256_is_over_exact_bytes_not_reserialized_json():
 
 def test_http_error_status_is_captured_not_discarded(monkeypatch):
     raw = b'{"error":"synthetic failure"}'
-    opener = FakeOpener(FakeResponse(raw, status=503))
+    headers = Message()
+    headers.add_header("Content-Type", "application/json")
+    error_response = HTTPError(
+        "https://example.invalid/catalog",
+        503,
+        "Service Unavailable",
+        headers,
+        BytesIO(raw),
+    )
+    opener = FakeOpener(error=error_response)
     install_opener(monkeypatch, opener)
 
     attempt, captured = ingestion.fetch_catalog("https://example.invalid/catalog")
@@ -298,3 +307,32 @@ def test_capture_rejects_non_bytes_body():
             retrieved_at_utc=ingestion.datetime.now(ingestion.timezone.utc),
             attempt_id="attempt-type",
         )
+
+
+
+def test_approved_query_is_fixed_and_uses_five_mib_limit():
+    assert ingestion.USGS_ENDPOINT == "https://earthquake.usgs.gov/fdsnws/event/1/query"
+    assert dict(ingestion.APPROVED_REQUEST_PARAMETERS) == {
+        "format": "geojson",
+        "starttime": "2026-11-01T00:00:00",
+        "endtime": "2026-11-08T00:00:00",
+        "orderby": "time-asc",
+        "limit": 10,
+    }
+    assert ingestion.MAX_RESPONSE_BYTES == 5 * 1024 * 1024
+
+
+def test_approved_fetch_uses_fixed_query_without_live_network(monkeypatch):
+    opener = FakeOpener(FakeResponse(b"", 204))
+    install_opener(monkeypatch, opener)
+
+    attempt, response = ingestion.fetch_approved_catalog()
+
+    request, _ = opener.calls[0]
+    assert request.full_url == (
+        "https://earthquake.usgs.gov/fdsnws/event/1/query?"
+        "format=geojson&starttime=2026-11-01T00%3A00%3A00&"
+        "endtime=2026-11-08T00%3A00%3A00&orderby=time-asc&limit=10"
+    )
+    assert attempt.request_parameters == ingestion.APPROVED_REQUEST_PARAMETERS
+    assert response.status_code == 204
