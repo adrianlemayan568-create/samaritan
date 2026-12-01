@@ -206,9 +206,9 @@ def initialize_database(connection: sqlite3.Connection) -> None:
     if version not in (0, 1):
         raise sqlite3.DatabaseError(f"unsupported R001 database version: {version}")
 
-    connection.executescript(_SCHEMA)
+    append_only_triggers = []
     for table in _APPEND_ONLY_TABLES:
-        connection.executescript(
+        append_only_triggers.append(
             f"""
             CREATE TRIGGER IF NOT EXISTS {table}_reject_update
             BEFORE UPDATE ON {table}
@@ -222,7 +222,20 @@ def initialize_database(connection: sqlite3.Connection) -> None:
             END;
             """
         )
-    connection.execute("PRAGMA user_version = 1")
+
+    schema_script = (
+        "BEGIN IMMEDIATE;\\n"
+        + _SCHEMA
+        + "\\n"
+        + "\\n".join(append_only_triggers)
+        + "\\nPRAGMA user_version = 1;\\nCOMMIT;"
+    )
+    try:
+        connection.executescript(schema_script)
+    except sqlite3.Error:
+        if connection.in_transaction:
+            connection.rollback()
+        raise
 
 
 class R001Repository:
