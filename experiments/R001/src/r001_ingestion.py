@@ -302,7 +302,11 @@ def fetch_catalog(
     parameters = dict(request_parameters or {})
     if any(not isinstance(key, str) for key in parameters):
         raise TypeError("request parameter names must be strings")
+    # Validate metadata before any network activity begins.
+    _freeze(parameters)
     headers = tuple((str(name), str(value)) for name, value in request_headers)
+    if any("\\r" in name or "\\n" in name or "\\r" in value or "\\n" in value for name, value in headers):
+        raise ValueError("request headers cannot contain newline characters")
     full_url = _append_query_parameters(requested_url, parameters)
     started = datetime.now(timezone.utc)
     attempt_id = str(uuid.uuid4())
@@ -428,7 +432,7 @@ def _normalize_feature(feature: Any, snapshot_id: str) -> NormalizedEvent:
         raise CatalogValidationError("feature.geometry must be a GeoJSON Point")
     coordinates = geometry.get("coordinates")
     if not isinstance(coordinates, list) or len(coordinates) != 3:
-        raise CatalogValidationError("Point coordinates must contain longitude, latitude, and depth")
+        raise CatalogValidationError("Point coordinates must contain exactly three values: longitude, latitude, and depth")
     longitude = _finite_number(coordinates[0], "longitude")
     latitude = _finite_number(coordinates[1], "latitude")
     depth_km = _finite_number(coordinates[2], "depth")
@@ -460,7 +464,8 @@ def parse_catalog(raw_bytes: bytes, snapshot_id: str) -> tuple[NormalizedEvent, 
     if not isinstance(snapshot_id, str) or not snapshot_id:
         raise ValueError("snapshot_id must be a non-empty string")
     try:
-        payload = json.loads(raw_bytes, parse_constant=_reject_json_constant)
+        decoded = raw_bytes.decode("utf-8")
+        payload = json.loads(decoded, parse_constant=_reject_json_constant)
     except CatalogValidationError:
         raise
     except (json.JSONDecodeError, UnicodeDecodeError) as exc:
