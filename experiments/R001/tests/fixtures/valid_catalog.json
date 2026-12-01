@@ -1,0 +1,18 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "id": "us7000synthetic1",
+      "properties": {
+        "time": 1794000000000,
+        "mag": 4.2,
+        "place": "Synthetic location A"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [36.8219, -1.2921, 10.5]
+      }
+    }
+  ]
+}
