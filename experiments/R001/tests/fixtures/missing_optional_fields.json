@@ -1,0 +1,18 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "id": "us7000synthetic2",
+      "properties": {
+        "time": 1794000001000,
+        "mag": null,
+        "place": null
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [0.0, 0.0, 0.0]
+      }
+    }
+  ]
+}
